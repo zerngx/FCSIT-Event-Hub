@@ -43,6 +43,8 @@ async function ManageEvent({ params }: { params: PageProps<"/organiser/events/[i
   const people = rows ?? [];
   const confirmed = people.filter((r) => r.status === "registered" || r.status === "accepted");
   const attended = confirmed.filter((r) => r.attended).length;
+  const waitlisted = people.filter((r) => r.status === "waitlisted").length;
+  const pendingApplicants = people.filter((r) => r.status === "pending").length;
 
   const statusTone = event.status === "published" ? "bg-forest text-amber" : event.status === "closed" ? "bg-ink text-cream" : "bg-paper";
 
@@ -80,6 +82,11 @@ async function ManageEvent({ params }: { params: PageProps<"/organiser/events/[i
               <SubmitButton className={btnGhost} pendingLabel="Reopening...">Reopen</SubmitButton>
             </form>
           )}
+          {event.mode === "application" && (
+            <Link href={`/organiser/events/${event.event_id}/applicants`} className={btnForest}>
+              Review applicants{pendingApplicants ? ` (${pendingApplicants} waiting)` : ""}
+            </Link>
+          )}
           <Link href={`/organiser/events/${event.event_id}/edit`} className={btnGhost}>
             Edit details
           </Link>
@@ -91,7 +98,7 @@ async function ManageEvent({ params }: { params: PageProps<"/organiser/events/[i
 
       <dl className="grid grid-cols-3 gap-5">
         {[
-          ["registered", `${confirmed.length}`, `of ${event.capacity} seats`, "bg-sky"],
+          ["registered", `${confirmed.length}`, `of ${event.capacity} seats${waitlisted ? ` · ${waitlisted} waitlisted` : ""}`, "bg-sky"],
           ["attended", `${attended}`, "scanned at the door", "bg-forest text-cream"],
           ["absent", `${confirmed.length - attended}`, "so far", "bg-tangerine"],
         ].map(([k, v, sub, tone]) => (
@@ -123,7 +130,9 @@ async function ManageEvent({ params }: { params: PageProps<"/organiser/events/[i
                   <tr key={p.registration_id}>
                     <td className="px-3 py-3 font-semibold">{p.full_name}</td>
                     <td className="px-3 py-3 font-mono text-xs">{p.matric_no ?? "-"}</td>
-                    <td className="px-3 py-3 capitalize">{p.status}</td>
+                    <td className="px-3 py-3 capitalize">
+                      {p.status === "waitlisted" && p.waitlist_position ? `waitlist #${p.waitlist_position}` : p.status}
+                    </td>
                     <td className="px-3 py-3">
                       {p.attended && p.checked_in_at ? (
                         <span className="rounded-full bg-forest-soft px-2.5 py-1 font-mono text-xs text-forest">

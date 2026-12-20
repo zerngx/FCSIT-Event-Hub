@@ -37,7 +37,13 @@ async function EditLoader({ params }: { params: PageProps<"/organiser/events/[id
     .maybeSingle();
   if (!event) notFound();
 
-  const { data: rows } = await supabase.rpc("event_attendance", { p_event_id: id });
+  const [{ data: rows }, { data: criteria }] = await Promise.all([
+    supabase.rpc("event_attendance", { p_event_id: id }),
+    supabase.from("screening_criteria").select("criterion_type, expected_value, is_required").eq("event_id", id),
+  ]);
+  const crit = criteria ?? [];
+  const skills = (required: boolean) =>
+    crit.filter((c) => c.criterion_type === "skill" && c.is_required === required).map((c) => c.expected_value).join(", ");
   const people = rows ?? [];
   const confirmed = people.filter((r) => r.status === "registered" || r.status === "accepted").length;
 
@@ -68,6 +74,13 @@ async function EditLoader({ params }: { params: PageProps<"/organiser/events/[id
             regCloseAt: toMalaysiaInput(event.reg_close_at),
             capacity: event.capacity,
             mode: event.mode,
+            criteria: {
+              requiredSkills: skills(true),
+              optionalSkills: skills(false),
+              minCgpa: crit.find((c) => c.criterion_type === "cgpa")?.expected_value ?? "",
+              minYear: crit.find((c) => c.criterion_type === "year")?.expected_value ?? "",
+              programmes: crit.filter((c) => c.criterion_type === "programme").map((c) => c.expected_value),
+            },
           }}
         />
       </div>

@@ -10,7 +10,7 @@ A mobile-responsive web platform for FCSIT events: discover events, register or 
 |---|---|
 | `web/` | Next.js (React + Node.js) app, the prototype |
 | `supabase/` | PostgreSQL schema migrations and demo seed data |
-| `diagrams/` | draw.io source files: FDDs, context diagram, Level-0 DFD, ERD, use case diagram |
+| `diagrams/` | draw.io source files: FDDs, context diagram, Level-0 DFD, ERD, use case diagram, activity diagrams |
 | `docs/` | Data dictionary and other report material |
 
 ## Run the prototype
@@ -30,7 +30,13 @@ For local demos, switch off "Confirm email" in Supabase (Authentication > Provid
 
 Iteration 1 (MVP, due 13 Dec 2026) is built: sign-up and sign-in, organiser requests and admin approval, event creation and publishing, registration with seat control and waitlist, rotating 30-second QR ticket, organiser scanner with duplicate and expiry checks, attendance list and CSV export.
 
-Not built yet (iteration 2): resume screening, waitlist promotion on cancel, notifications, certificates, profile photo and matric number editing.
+Since then: profile page with private photo storage, organisers can edit their events, and (iteration 2) students can cancel a registration or leave the waitlist up to the event start. The freed seat goes to the first waitlisted student with a new QR ticket, in the same database transaction. Adding seats or reopening an event promotes waitlisted students too.
+
+Resume screening (iteration 2): organisers set criteria for an application event (required and nice-to-have skills, minimum CGPA, programmes, minimum year). Students apply with a PDF resume; the server reads its text and the database matches it against the criteria, marking each applicant eligible, needs review or not eligible with the matched and missing reasons. Organisers review the ranked list, open resumes through short-lived private links, and accept or reject. Accepted applicants get a ticket while seats last, then join the waitlist. Nobody is rejected automatically.
+
+Also added: "Forgot password?" reset by email.
+
+Not built yet (iteration 2): notifications, certificates.
 
 ## Demo roles
 

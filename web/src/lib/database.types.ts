@@ -16,6 +16,8 @@ export type Database = {
       applications: {
         Row: {
           application_id: string;
+          cgpa: number | null;
+          submitted_at: string;
           decided_at: string | null;
           matched_criteria: string[];
           missing_criteria: string[];
@@ -26,6 +28,8 @@ export type Database = {
         };
         Insert: {
           application_id?: string;
+          cgpa?: number | null;
+          submitted_at?: string;
           decided_at?: string | null;
           matched_criteria?: string[];
           missing_criteria?: string[];
@@ -36,6 +40,8 @@ export type Database = {
         };
         Update: {
           application_id?: string;
+          cgpa?: number | null;
+          submitted_at?: string;
           decided_at?: string | null;
           matched_criteria?: string[];
           missing_criteria?: string[];
@@ -102,6 +108,7 @@ export type Database = {
           event_id: string;
           mode: Database["public"]["Enums"]["event_mode"];
           organiser_id: string;
+          poster_url: string | null;
           reg_close_at: string;
           reg_open_at: string;
           start_at: string;
@@ -120,6 +127,7 @@ export type Database = {
           event_id?: string;
           mode?: Database["public"]["Enums"]["event_mode"];
           organiser_id: string;
+          poster_url?: string | null;
           reg_close_at: string;
           reg_open_at?: string;
           start_at: string;
@@ -138,6 +146,7 @@ export type Database = {
           event_id?: string;
           mode?: Database["public"]["Enums"]["event_mode"];
           organiser_id?: string;
+          poster_url?: string | null;
           reg_close_at?: string;
           reg_open_at?: string;
           start_at?: string;
@@ -375,6 +384,36 @@ export type Database = {
         Returns: Database["public"]["Enums"]["registration_status"];
       };
       seats_left: { Args: { p_event_id: string }; Returns: number };
+      cancel_registration: { Args: { p_event_id: string }; Returns: number };
+      submit_application: {
+        Args: { p_event_id: string; p_resume_path: string; p_resume_text: string; p_cgpa: number | null };
+        Returns: Database["public"]["Enums"]["screening_outcome"];
+      };
+      rescreen_event: { Args: { p_event_id: string }; Returns: number };
+      event_criteria_public: { Args: { p_event_id: string }; Returns: { label: string }[] };
+      decide_application: {
+        Args: { p_registration_id: string; p_accept: boolean };
+        Returns: Database["public"]["Enums"]["registration_status"];
+      };
+      event_applicants: {
+        Args: { p_event_id: string };
+        Returns: {
+          registration_id: string;
+          full_name: string;
+          matric_no: string | null;
+          programme: string | null;
+          year_of_study: number | null;
+          status: Database["public"]["Enums"]["registration_status"];
+          waitlist_position: number | null;
+          cgpa: number | null;
+          screening_outcome: Database["public"]["Enums"]["screening_outcome"] | null;
+          matched_criteria: string[];
+          missing_criteria: string[];
+          resume_url: string | null;
+          submitted_at: string;
+          decided_at: string | null;
+        }[];
+      };
       admin_set_role: {
         Args: { p_user_id: string; p_role: Database["public"]["Enums"]["user_role"] };
         Returns: undefined;
@@ -401,6 +440,7 @@ export type Database = {
           matric_no: string | null;
           programme: string | null;
           status: Database["public"]["Enums"]["registration_status"];
+          waitlist_position: number | null;
           attended: boolean;
           checked_in_at: string | null;
         }[];

@@ -1,5 +1,6 @@
 "use server";
 
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 
@@ -43,4 +44,43 @@ export async function logout() {
   const supabase = await createClient();
   await supabase.auth.signOut();
   redirect("/login");
+}
+
+// Sends a reset link. The reply is the same whether or not the email has an account,
+// so the form cannot be used to find out who is registered.
+export async function requestPasswordReset(_prev: FormState, formData: FormData): Promise<FormState> {
+  const email = String(formData.get("email") ?? "").trim();
+  if (!email) return { error: "Enter your email." };
+
+  const h = await headers();
+  const origin = h.get("origin") ?? `${h.get("x-forwarded-proto") ?? "http"}://${h.get("host")}`;
+
+  const supabase = await createClient();
+  const { error } = await supabase.auth.resetPasswordForEmail(email, {
+    redirectTo: `${origin}/auth/confirm?next=/reset-password`,
+  });
+  if (error?.status === 429) return { error: "Too many reset requests. Wait a few minutes and try again." };
+  if (error) console.error("Password reset email failed:", error.message);
+
+  return {
+    message: "If that email has an account, a reset link is on its way. Open it in this browser.",
+  };
+}
+
+// Runs after the reset link has signed the person in (see auth/confirm/route.ts).
+export async function updatePassword(_prev: FormState, formData: FormData): Promise<FormState> {
+  const password = String(formData.get("password") ?? "");
+  const confirm = String(formData.get("confirm") ?? "");
+  if (password.length < 8) return { error: "Use a password of at least 8 characters." };
+  if (password !== confirm) return { error: "The two passwords do not match." };
+
+  const supabase = await createClient();
+  const { data } = await supabase.auth.getUser();
+  if (!data.user) return { error: "This reset link has expired. Ask for a new one." };
+
+  const { error } = await supabase.auth.updateUser({ password });
+  if (error) {
+    return { error: error.code === "same_password" ? "Choose a password you have not used here before." : error.message };
+  }
+  redirect("/events");
 }

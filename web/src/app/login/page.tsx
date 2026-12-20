@@ -16,6 +16,11 @@ export default function LoginPage() {
           { name: "password", label: "Password", type: "password", autoComplete: "current-password" },
         ]}
       />
+      <p className="mt-3 text-right text-sm">
+        <Link href="/forgot-password" className="font-bold text-ink underline decoration-amber decoration-4 underline-offset-2">
+          Forgot password?
+        </Link>
+      </p>
       <p className="mt-5 text-sm text-muted">
         New here?{" "}
         <Link href="/signup" className="font-bold text-ink underline decoration-amber decoration-4 underline-offset-2">

@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { requireOrganiser, requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import type { Enums } from "@/lib/database.types";
+import { PROGRAMMES } from "@/lib/programmes";
 
 export type EventFormState = { error?: string } | undefined;
 
@@ -56,7 +57,8 @@ function parseEventForm(formData: FormData): { error: string } | { values: Event
       start_at: startAt,
       end_at: endAt,
       reg_close_at: regCloseAt,
-      cancel_deadline: regCloseAt,
+      // Students may cancel up to the start, so a freed seat can still go to the waitlist.
+      cancel_deadline: startAt,
       // Check-in opens 30 minutes before the start and closes when the event ends.
       checkin_open_at: new Date(Date.parse(startAt) - 30 * 60_000).toISOString(),
       checkin_close_at: endAt,
@@ -64,11 +66,67 @@ function parseEventForm(formData: FormData): { error: string } | { values: Event
   };
 }
 
+type CriterionRow = { criterion_type: Enums<"criterion_type">; expected_value: string; is_required: boolean };
+
+function splitSkills(value: FormDataEntryValue | null): string[] {
+  const seen = new Set<string>();
+  return String(value ?? "")
+    .split(",")
+    .map((s) => s.trim().replace(/\s+/g, " "))
+    .filter((s) => s && s.length <= 50 && !seen.has(s.toLowerCase()) && seen.add(s.toLowerCase()));
+}
+
+// Screening criteria for application events. Required skills, CGPA, programme and year decide the
+// outcome; nice-to-have skills only raise the applicant's rank.
+function parseCriteria(formData: FormData): { error: string } | { rows: CriterionRow[] } {
+  const rows: CriterionRow[] = [];
+  const required = splitSkills(formData.get("required_skills"));
+  const optional = splitSkills(formData.get("optional_skills")).filter(
+    (s) => !required.some((r) => r.toLowerCase() === s.toLowerCase()),
+  );
+  if (required.length + optional.length > 20) return { error: "Use at most 20 skills." };
+  required.forEach((s) => rows.push({ criterion_type: "skill", expected_value: s, is_required: true }));
+  optional.forEach((s) => rows.push({ criterion_type: "skill", expected_value: s, is_required: false }));
+
+  const cgpaText = String(formData.get("min_cgpa") ?? "").trim();
+  if (cgpaText) {
+    const cgpa = Number(cgpaText);
+    if (!Number.isFinite(cgpa) || cgpa < 0 || cgpa > 4) return { error: "Minimum CGPA must be between 0.00 and 4.00." };
+    rows.push({ criterion_type: "cgpa", expected_value: cgpa.toFixed(2), is_required: true });
+  }
+
+  const year = Number(formData.get("min_year") || 0);
+  if (year) {
+    if (!Number.isInteger(year) || year < 1 || year > 6) return { error: "Choose a valid minimum year." };
+    rows.push({ criterion_type: "year", expected_value: String(year), is_required: true });
+  }
+
+  for (const p of formData.getAll("programmes").map(String)) {
+    if (!(PROGRAMMES as readonly string[]).includes(p)) return { error: "Choose programmes from the list." };
+    rows.push({ criterion_type: "programme", expected_value: p, is_required: true });
+  }
+  return { rows };
+}
+
+// Replaces the event's criteria, then re-screens anyone still waiting for a decision.
+async function saveCriteria(supabase: Awaited<ReturnType<typeof createClient>>, eventId: string, rows: CriterionRow[]) {
+  const { error: delError } = await supabase.from("screening_criteria").delete().eq("event_id", eventId);
+  if (delError) return false;
+  if (rows.length > 0) {
+    const { error } = await supabase.from("screening_criteria").insert(rows.map((r) => ({ ...r, event_id: eventId })));
+    if (error) return false;
+  }
+  await supabase.rpc("rescreen_event", { p_event_id: eventId });
+  return true;
+}
+
 export async function createEvent(_prev: EventFormState, formData: FormData): Promise<EventFormState> {
   const user = await requireOrganiser();
   const parsed = parseEventForm(formData);
   if ("error" in parsed) return parsed;
   if (Date.parse(parsed.values.reg_close_at) <= Date.now()) return { error: "Registration must close in the future." };
+  const criteria = parsed.values.mode === "application" ? parseCriteria(formData) : { rows: [] };
+  if ("error" in criteria) return criteria;
 
   const supabase = await createClient();
   const { data, error } = await supabase
@@ -77,6 +135,9 @@ export async function createEvent(_prev: EventFormState, formData: FormData): Pr
     .select("event_id")
     .single();
   if (error) return { error: error.message };
+  if (!(await saveCriteria(supabase, data.event_id, criteria.rows))) {
+    return { error: "The event was saved as a draft, but the screening criteria were not. Edit the event to add them." };
+  }
 
   redirect(`/organiser/events/${data.event_id}`);
 }
@@ -88,6 +149,8 @@ export async function updateEvent(eventId: string, _prev: EventFormState, formDa
   const parsed = parseEventForm(formData);
   if ("error" in parsed) return parsed;
   const v = parsed.values;
+  const criteria = v.mode === "application" ? parseCriteria(formData) : { rows: [] };
+  if ("error" in criteria) return criteria;
 
   const supabase = await createClient();
   const { data: existing } = await supabase
@@ -114,6 +177,7 @@ export async function updateEvent(eventId: string, _prev: EventFormState, formDa
 
   const { error } = await supabase.from("events").update(v).eq("event_id", eventId).eq("organiser_id", user.id);
   if (error) return { error: "Could not save the changes." };
+  if (!(await saveCriteria(supabase, eventId, criteria.rows))) return { error: "Saved the event, but not the screening criteria." };
 
   revalidatePath("/organiser");
   revalidatePath(`/organiser/events/${eventId}`);
@@ -167,4 +231,15 @@ export async function checkInTicket(token: string): Promise<ScanResult> {
     result.photo_url = signed?.signedUrl ?? null;
   }
   return result;
+}
+
+// Organiser decision on one applicant. Seat checks, waitlisting and the ticket happen in decide_application().
+export async function decideApplicant(eventId: string, registrationId: string, accept: boolean) {
+  if (!UUID.test(eventId) || !UUID.test(registrationId)) return;
+  await requireOrganiser();
+  const supabase = await createClient();
+  await supabase.rpc("decide_application", { p_registration_id: registrationId, p_accept: accept });
+  revalidatePath(`/organiser/events/${eventId}`);
+  revalidatePath(`/organiser/events/${eventId}/applicants`);
+  revalidatePath(`/events/${eventId}`);
 }

@@ -20,6 +20,10 @@ export function isNowBetween(startIso: string, endIso: string) {
   return now >= Date.parse(startIso) && now <= Date.parse(endIso);
 }
 
+export function isInFuture(iso: string) {
+  return Date.now() < Date.parse(iso);
+}
+
 export function formatDateTime(iso: string) {
   return dateTime.format(new Date(iso));
 }

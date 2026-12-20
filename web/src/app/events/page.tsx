@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
@@ -38,7 +39,7 @@ async function EventList() {
   const [{ data: events, error }, { data: mine }] = await Promise.all([
     supabase
       .from("events")
-      .select("event_id, title, venue, start_at, capacity, mode")
+      .select("event_id, title, venue, start_at, capacity, mode, poster_url")
       .eq("status", "published")
       .gte("end_at", new Date().toISOString())
       .order("start_at", { ascending: true }),
@@ -56,32 +57,74 @@ async function EventList() {
         <p className="rounded-[var(--radius-bento)] bg-paper p-8 text-sm text-muted">No upcoming events yet. Check back soon.</p>
       ) : (
         <ul className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {events.map((e, i) => (
-            <li key={e.event_id}>
-              <Link
-                href={`/events/${e.event_id}`}
-                className={`group relative flex h-full flex-col overflow-hidden rounded-[var(--radius-bento)] p-6 transition hover:-translate-y-1 hover:rotate-[-0.6deg] ${tones[i % tones.length]}`}
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <span className={`${monoTag} rounded-full bg-paper/70 px-2.5 py-1`}>
-                    {e.mode === "open" ? "open" : "apply"}
-                  </span>
-                  <StatusBadge status={statusByEvent.get(e.event_id)} />
-                </div>
-                <h2 className={`${heading} mt-6 text-3xl`}>{e.title}</h2>
-                <p className="mt-3 text-sm font-semibold">{formatDateTime(e.start_at)}</p>
-                <p className="text-sm">{e.venue ?? "Venue to be announced"}</p>
-                <div className="mt-auto flex items-end justify-between pt-6">
-                  <p className="font-mono text-xs">
-                    <span className="font-display text-2xl">{e.capacity}</span> seats
-                  </p>
-                  <span className="rounded-xl bg-paper p-1.5 transition group-hover:rotate-6">
-                    <PixelQr seed={e.event_id} className="h-10 w-10" />
-                  </span>
-                </div>
-              </Link>
-            </li>
-          ))}
+          {events.map((e, i) => {
+            const poster = e.poster_url;
+            return (
+              <li key={e.event_id} className="group relative">
+                {poster && (
+                  // Colour glow behind the card, lit on hover.
+                  <div
+                    aria-hidden
+                    className="pointer-events-none absolute -inset-2 rounded-[calc(var(--radius-bento)+0.5rem)] bg-linear-to-br from-amber via-tangerine to-sky opacity-0 blur-xl transition duration-500 group-hover:opacity-90 group-hover:blur-2xl"
+                  />
+                )}
+                <Link
+                  href={`/events/${e.event_id}`}
+                  className={`relative flex h-full flex-col overflow-hidden rounded-[var(--radius-bento)] p-6 transition duration-300 group-hover:-translate-y-1.5 group-hover:rotate-[-0.6deg] group-hover:shadow-2xl ${tones[i % tones.length]}`}
+                >
+                  {poster && (
+                    <>
+                      {/* Poster is the cover; it zooms in slightly on hover. */}
+                      <Image
+                        src={poster}
+                        alt=""
+                        fill
+                        sizes="(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw"
+                        className="object-cover transition duration-500 ease-out motion-safe:group-hover:scale-108"
+                      />
+                      {/* Dark fade from the bottom keeps the date and seats readable; it deepens on hover. */}
+                      <div
+                        aria-hidden
+                        className="absolute inset-0 bg-linear-to-t from-ink/90 via-ink/20 via-40% to-transparent transition duration-500 group-hover:from-ink group-hover:via-ink/35"
+                      />
+                    </>
+                  )}
+                  <div className="relative flex items-start justify-between gap-2">
+                    <span className={`${monoTag} rounded-full bg-paper/80 px-2.5 py-1`}>
+                      {e.mode === "open" ? "open" : "apply"}
+                    </span>
+                    <StatusBadge status={statusByEvent.get(e.event_id)} />
+                  </div>
+                  {poster ? (
+                    // The poster already shows the title, so it is kept for screen readers only.
+                    <h2 className="sr-only">{e.title}</h2>
+                  ) : (
+                    <div>
+                      <h2 className={`${heading} mt-6 text-3xl`}>{e.title}</h2>
+                      <p className="mt-3 text-sm font-semibold">{formatDateTime(e.start_at)}</p>
+                      <p className="text-sm">{e.venue ?? "Venue to be announced"}</p>
+                    </div>
+                  )}
+                  <div className={`relative mt-auto flex items-end justify-between gap-3 pt-6 ${poster ? "min-h-56 text-cream" : ""}`}>
+                    <div>
+                      {poster && (
+                        <>
+                          <p className="text-sm font-semibold">{formatDateTime(e.start_at)}</p>
+                          <p className="mb-1 text-sm text-cream/80">{e.venue ?? "Venue to be announced"}</p>
+                        </>
+                      )}
+                      <p className="font-mono text-xs">
+                        <span className="font-display text-2xl">{e.capacity}</span> seats
+                      </p>
+                    </div>
+                    <span className="rounded-xl bg-paper p-1.5 transition group-hover:rotate-6">
+                      <PixelQr seed={e.event_id} className="h-10 w-10" />
+                    </span>
+                  </div>
+                </Link>
+              </li>
+            );
+          })}
         </ul>
       )}
     </>
