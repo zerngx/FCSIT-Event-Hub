@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { startTransition, useActionState, useState } from "react";
 import { btnForest, input, label } from "@/lib/ui";
 import { PROGRAMMES } from "@/lib/programmes";
 import type { EventFormState } from "../actions";
@@ -19,7 +19,9 @@ export type EventFormValues = {
   venue: string;
   startAt: string; // datetime-local value, Malaysia time
   endAt: string;
+  regOpenAt: string;
   regCloseAt: string;
+  cancelDeadline: string; // empty = until the event starts
   capacity: number;
   mode: "open" | "application";
   criteria?: CriteriaValues;
@@ -44,7 +46,16 @@ export function EventForm({
   const c = initial?.criteria;
 
   return (
-    <form action={formAction} className="space-y-4">
+    <form
+      // Submitted by hand because React empties a form after its action runs, which would wipe
+      // everything the organiser typed whenever one field is wrong.
+      onSubmit={(e) => {
+        e.preventDefault();
+        const data = new FormData(e.currentTarget);
+        startTransition(() => formAction(data));
+      }}
+      className="space-y-4"
+    >
       <label className="block">
         <span className={label}>Title</span>
         <input name="title" defaultValue={initial?.title} required maxLength={150} className={input} />
@@ -67,8 +78,16 @@ export function EventForm({
           <input name="end_at" type="datetime-local" defaultValue={initial?.endAt} required className={input} />
         </label>
         <label className="block">
+          <span className={label}>Registration opens (empty = now)</span>
+          <input name="reg_open_at" type="datetime-local" defaultValue={initial?.regOpenAt} className={input} />
+        </label>
+        <label className="block">
           <span className={label}>Registration closes</span>
           <input name="reg_close_at" type="datetime-local" defaultValue={initial?.regCloseAt} required className={input} />
+        </label>
+        <label className="block">
+          <span className={label}>Cancel until (empty = event start)</span>
+          <input name="cancel_deadline" type="datetime-local" defaultValue={initial?.cancelDeadline} className={input} />
         </label>
         <label className="block">
           <span className={label}>Seats{minCapacity > 1 ? ` (at least ${minCapacity}, already taken)` : ""}</span>

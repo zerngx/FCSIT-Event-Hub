@@ -36,7 +36,15 @@ Resume screening (iteration 2): organisers set criteria for an application event
 
 Also added: "Forgot password?" reset by email.
 
-Not built yet (iteration 2): notifications, certificates.
+Finishing iteration 2:
+
+- **Notices** (`/notifications`, bell in the header): registered, waitlisted, promoted, application received, accepted, rejected, cancelled and certificate ready. A database trigger writes one notice for every status change. Notices are shown inside the app; they are not e-mailed.
+- **Reminders**: Supabase Cron runs `send_event_reminders()` every 15 minutes and reminds everyone holding a seat once, within 24 hours of the start.
+- **Certificates**: after the event ends, the organiser clicks "Generate certificates". Only students who were scanned in can download the PDF. Built-in PDF fonts cover Latin letters only, so other scripts (for example Chinese characters) are left out of the printed name.
+- **Participation history** (`/history`): every event joined, with attended, absent or cancelled.
+- **Search** on the Events page by title, venue or description, and by registration type. Cards show seats left.
+- Organisers set when registration opens and the cancellation deadline.
+- Closing an event stops registration and hides it from the list; students who already joined keep their page and QR ticket.
 
 ## Demo roles
 

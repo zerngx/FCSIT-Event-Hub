@@ -5,7 +5,7 @@ import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { formatDateTime } from "@/lib/format";
 import { PixelQr, Sparkle } from "@/components/decor";
-import { btnGhost, heading, monoTag } from "@/lib/ui";
+import { btnDark, btnGhost, heading, input, monoTag } from "@/lib/ui";
 import { StatusBadge } from "./status-badge";
 import { requestOrganiserAccess } from "../organiser/actions";
 import type { Enums } from "@/lib/database.types";
@@ -16,7 +16,7 @@ export const metadata = { title: "Events | FCSIT Event Hub" };
 
 const tones = ["bg-amber", "bg-sky", "bg-tangerine", "bg-forest-soft"];
 
-export default function EventsPage() {
+export default function EventsPage(props: PageProps<"/events">) {
   return (
     <div className="space-y-5">
       <header className="relative overflow-hidden rounded-[var(--radius-bento)] bg-ink p-6 text-cream sm:p-8">
@@ -26,23 +26,21 @@ export default function EventsPage() {
         <p className="mt-2 max-w-md text-sm text-cream/80">Every published FCSIT event, in one place. Tap a card to see seats and register.</p>
       </header>
       <Suspense fallback={<Skeleton variant="cards" />}>
-        <EventList />
+        <EventList searchParams={props.searchParams} />
       </Suspense>
     </div>
   );
 }
 
-async function EventList() {
+async function EventList({ searchParams }: { searchParams: PageProps<"/events">["searchParams"] }) {
   const user = await requireUser();
+  const { q: rawQ, type } = await searchParams;
+  const q = (typeof rawQ === "string" ? rawQ : "").trim().slice(0, 100);
+  const mode = type === "open" || type === "application" ? type : undefined;
   const supabase = await createClient();
 
   const [{ data: events, error }, { data: mine }] = await Promise.all([
-    supabase
-      .from("events")
-      .select("event_id, title, venue, start_at, capacity, mode, poster_url")
-      .eq("status", "published")
-      .gte("end_at", new Date().toISOString())
-      .order("start_at", { ascending: true }),
+    supabase.rpc("search_events", { p_query: q, p_mode: mode }),
     supabase.from("registrations").select("event_id, status").eq("student_id", user.id),
   ]);
 
@@ -53,8 +51,36 @@ async function EventList() {
   return (
     <>
       <OrganiserCta role={user.role} status={user.organiserStatus} />
-      {!events?.length ? (
-        <p className="rounded-[var(--radius-bento)] bg-paper p-8 text-sm text-muted">No upcoming events yet. Check back soon.</p>
+      {/* Remounted when the search changes, so the fields always match the results shown. */}
+      <form key={`${q}|${mode ?? ""}`} role="search" className="flex flex-wrap gap-2 rounded-[1.75rem] bg-paper p-1.5">
+        <input
+          name="q"
+          type="search"
+          defaultValue={q}
+          maxLength={100}
+          placeholder="Search title, venue or topic"
+          aria-label="Search events"
+          className={`${input} !w-auto min-w-0 flex-[1_1_12rem] !rounded-full !border-0 !bg-transparent`}
+        />
+        <select name="type" defaultValue={mode ?? ""} aria-label="Registration type" className="min-w-0 flex-1 rounded-full bg-cream px-4 py-2 text-sm font-semibold sm:flex-none">
+          <option value="">All types</option>
+          <option value="open">Open registration</option>
+          <option value="application">Application</option>
+        </select>
+        <button className={btnDark}>Search</button>
+      </form>
+      {(q || mode) && (
+        <p className="px-2 text-sm font-semibold" role="status">
+          {events.length} {events.length === 1 ? "event" : "events"} found{q && <> for &ldquo;{q}&rdquo;</>}.{" "}
+          <Link href="/events" className="underline underline-offset-4">
+            Clear search
+          </Link>
+        </p>
+      )}
+      {!events.length ? (
+        <p className="rounded-[var(--radius-bento)] bg-paper p-8 text-sm text-muted">
+          {q || mode ? "No events match. Try a shorter word or another type." : "No upcoming events yet. Check back soon."}
+        </p>
       ) : (
         <ul className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {events.map((e, i) => {
@@ -114,7 +140,7 @@ async function EventList() {
                         </>
                       )}
                       <p className="font-mono text-xs">
-                        <span className="font-display text-2xl">{e.capacity}</span> seats
+                        <span className="font-display text-2xl">{e.seats_left}</span> of {e.capacity} seats left
                       </p>
                     </div>
                     <span className="rounded-xl bg-paper p-1.5 transition group-hover:rotate-6">

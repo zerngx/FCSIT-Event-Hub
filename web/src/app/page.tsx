@@ -144,7 +144,7 @@ export default function Home() {
 
         {/* Up next */}
         <div className="rounded-[var(--radius-bento)] bg-paper p-6 sm:p-8 lg:col-span-2">
-          <div className="grid gap-6 md:grid-cols-[auto_1fr] md:items-center">
+          <div className="grid grid-cols-1 gap-6 *:min-w-0 md:grid-cols-[auto_1fr] md:items-center">
             <div>
               <p className={`${monoTag} text-muted`}>{"// live feed"}</p>
               <h2 className={`${heading} text-5xl sm:text-6xl`}>
@@ -200,6 +200,7 @@ export default function Home() {
               "Seat limits and waitlists enforced by the database",
               "Scan tickets at the door and see who is really there",
               "Registered, attended and absent lists with CSV export",
+              "Certificates for everyone who was scanned in",
             ].map((t) => (
               <li key={t} className="flex gap-3">
                 <span className="text-amber">→</span>

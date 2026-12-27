@@ -31,7 +31,7 @@ async function EditLoader({ params }: { params: PageProps<"/organiser/events/[id
 
   const { data: event } = await supabase
     .from("events")
-    .select("event_id, title, description, venue, start_at, end_at, reg_close_at, capacity, mode, status")
+    .select("event_id, title, description, venue, start_at, end_at, reg_open_at, reg_close_at, cancel_deadline, capacity, mode, status")
     .eq("event_id", id)
     .eq("organiser_id", user.id)
     .maybeSingle();
@@ -71,7 +71,13 @@ async function EditLoader({ params }: { params: PageProps<"/organiser/events/[id
             venue: event.venue ?? "",
             startAt: toMalaysiaInput(event.start_at),
             endAt: toMalaysiaInput(event.end_at),
+            regOpenAt: toMalaysiaInput(event.reg_open_at),
             regCloseAt: toMalaysiaInput(event.reg_close_at),
+            // Shown empty when it is simply the event start, so it follows the start if that is moved.
+            cancelDeadline:
+              event.cancel_deadline && Date.parse(event.cancel_deadline) !== Date.parse(event.start_at)
+                ? toMalaysiaInput(event.cancel_deadline)
+                : "",
             capacity: event.capacity,
             mode: event.mode,
             criteria: {

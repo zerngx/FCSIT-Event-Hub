@@ -27,6 +27,7 @@ type EventValues = {
   mode: "open" | "application";
   start_at: string;
   end_at: string;
+  reg_open_at: string | null; // null = keep the current value, or now for a new event
   reg_close_at: string;
   cancel_deadline: string;
   checkin_open_at: string;
@@ -40,12 +41,18 @@ function parseEventForm(formData: FormData): { error: string } | { values: Event
   const startAt = malaysiaTimeToIso(formData.get("start_at"));
   const endAt = malaysiaTimeToIso(formData.get("end_at"));
   const regCloseAt = malaysiaTimeToIso(formData.get("reg_close_at"));
+  const regOpenAt = malaysiaTimeToIso(formData.get("reg_open_at"));
+  const cancelDeadline = malaysiaTimeToIso(formData.get("cancel_deadline"));
 
   if (!title) return { error: "Enter a title." };
   if (!Number.isInteger(capacity) || capacity < 1 || capacity > 9999) return { error: "Capacity must be between 1 and 9999." };
   if (!startAt || !endAt || !regCloseAt) return { error: "Fill in the start, end and registration closing times." };
   if (Date.parse(endAt) <= Date.parse(startAt)) return { error: "The event must end after it starts." };
   if (Date.parse(regCloseAt) > Date.parse(startAt)) return { error: "Registration must close before the event starts." };
+  if (regOpenAt && Date.parse(regOpenAt) >= Date.parse(regCloseAt)) return { error: "Registration must open before it closes." };
+  if (cancelDeadline && Date.parse(cancelDeadline) > Date.parse(startAt)) {
+    return { error: "The cancellation deadline cannot be after the event starts." };
+  }
 
   return {
     values: {
@@ -56,9 +63,10 @@ function parseEventForm(formData: FormData): { error: string } | { values: Event
       mode: formData.get("mode") === "application" ? "application" : "open",
       start_at: startAt,
       end_at: endAt,
+      reg_open_at: regOpenAt,
       reg_close_at: regCloseAt,
-      // Students may cancel up to the start, so a freed seat can still go to the waitlist.
-      cancel_deadline: startAt,
+      // Left empty, students may cancel up to the start, so a freed seat can still go to the waitlist.
+      cancel_deadline: cancelDeadline ?? startAt,
       // Check-in opens 30 minutes before the start and closes when the event ends.
       checkin_open_at: new Date(Date.parse(startAt) - 30 * 60_000).toISOString(),
       checkin_close_at: endAt,
@@ -131,7 +139,12 @@ export async function createEvent(_prev: EventFormState, formData: FormData): Pr
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("events")
-    .insert({ organiser_id: user.id, ...parsed.values, status: "draft" })
+    .insert({
+      organiser_id: user.id,
+      ...parsed.values,
+      reg_open_at: parsed.values.reg_open_at ?? new Date().toISOString(),
+      status: "draft",
+    })
     .select("event_id")
     .single();
   if (error) return { error: error.message };
@@ -171,11 +184,12 @@ export async function updateEvent(eventId: string, _prev: EventFormState, formDa
   if (people.length > 0 && v.mode !== existing.mode) {
     return { error: "The registration type cannot change once people have registered." };
   }
-  if (Date.parse(v.reg_close_at) <= Date.parse(existing.reg_open_at)) {
+  const regOpenAt = v.reg_open_at ?? existing.reg_open_at;
+  if (Date.parse(v.reg_close_at) <= Date.parse(regOpenAt)) {
     return { error: "Registration must close after it opened." };
   }
 
-  const { error } = await supabase.from("events").update(v).eq("event_id", eventId).eq("organiser_id", user.id);
+  const { error } = await supabase.from("events").update({ ...v, reg_open_at: regOpenAt }).eq("event_id", eventId).eq("organiser_id", user.id);
   if (error) return { error: "Could not save the changes." };
   if (!(await saveCriteria(supabase, eventId, criteria.rows))) return { error: "Saved the event, but not the screening criteria." };
 
@@ -194,6 +208,19 @@ export async function setEventStatus(eventId: string, status: Enums<"event_statu
   revalidatePath("/organiser");
   revalidatePath(`/organiser/events/${eventId}`);
   revalidatePath("/events");
+}
+
+export type CertificateState = { error: string } | { released: number } | undefined;
+
+// After the event: gives every checked-in student a certificate and a notice, in one transaction.
+export async function releaseCertificates(eventId: string): Promise<CertificateState> {
+  if (!UUID.test(eventId)) return { error: "Unknown event." };
+  await requireOrganiser();
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("release_certificates", { p_event_id: eventId });
+  if (error) return { error: error.message };
+  revalidatePath(`/organiser/events/${eventId}`);
+  return { released: data };
 }
 
 export async function requestOrganiserAccess() {

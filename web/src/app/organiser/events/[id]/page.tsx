@@ -3,8 +3,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireOrganiser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { formatDateTime, formatTime } from "@/lib/format";
-import { setEventStatus } from "../../actions";
+import { formatDateTime, formatTime, isInFuture } from "@/lib/format";
+import { releaseCertificates, setEventStatus } from "../../actions";
+import { CertificateButton } from "./certificate-button";
 import { Sparkle } from "@/components/decor";
 import { btnDark, btnForest, btnGhost, heading, monoTag } from "@/lib/ui";
 import { Skeleton } from "@/components/skeleton";
@@ -33,7 +34,7 @@ async function ManageEvent({ params }: { params: PageProps<"/organiser/events/[i
 
   const { data: event } = await supabase
     .from("events")
-    .select("event_id, title, venue, start_at, end_at, capacity, mode, status, checkin_open_at, checkin_close_at")
+    .select("event_id, title, venue, start_at, end_at, capacity, mode, status, checkin_open_at, checkin_close_at, certificates_released_at")
     .eq("event_id", id)
     .eq("organiser_id", user.id)
     .maybeSingle();
@@ -45,6 +46,8 @@ async function ManageEvent({ params }: { params: PageProps<"/organiser/events/[i
   const attended = confirmed.filter((r) => r.attended).length;
   const waitlisted = people.filter((r) => r.status === "waitlisted").length;
   const pendingApplicants = people.filter((r) => r.status === "pending").length;
+
+  const ended = !isInFuture(event.end_at);
 
   const statusTone = event.status === "published" ? "bg-forest text-amber" : event.status === "closed" ? "bg-ink text-cream" : "bg-paper";
 
@@ -67,7 +70,7 @@ async function ManageEvent({ params }: { params: PageProps<"/organiser/events/[i
               <SubmitButton className={btnForest} pendingLabel="Publishing...">Publish</SubmitButton>
             </form>
           )}
-          {event.status === "published" && (
+          {event.status !== "draft" && !ended && (
             <Link href={`/organiser/events/${event.event_id}/scan`} className={btnDark}>
               Open scanner
             </Link>
@@ -94,6 +97,15 @@ async function ManageEvent({ params }: { params: PageProps<"/organiser/events/[i
             Download CSV
           </a>
         </div>
+        {ended &&
+          attended > 0 &&
+          (event.certificates_released_at ? (
+            <p className="mt-4 text-sm font-semibold">
+              ✓ Certificates generated on {formatDateTime(event.certificates_released_at)}. Students download them from their history.
+            </p>
+          ) : (
+            <CertificateButton action={releaseCertificates.bind(null, event.event_id)} count={attended} />
+          ))}
       </header>
 
       <dl className="grid grid-cols-3 gap-5">

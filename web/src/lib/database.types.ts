@@ -99,6 +99,7 @@ export type Database = {
       events: {
         Row: {
           cancel_deadline: string | null;
+          certificates_released_at: string | null;
           capacity: number;
           checkin_close_at: string | null;
           checkin_open_at: string | null;
@@ -118,6 +119,7 @@ export type Database = {
         };
         Insert: {
           cancel_deadline?: string | null;
+          certificates_released_at?: string | null;
           capacity: number;
           checkin_close_at?: string | null;
           checkin_open_at?: string | null;
@@ -137,6 +139,7 @@ export type Database = {
         };
         Update: {
           cancel_deadline?: string | null;
+          certificates_released_at?: string | null;
           capacity?: number;
           checkin_close_at?: string | null;
           checkin_open_at?: string | null;
@@ -158,6 +161,38 @@ export type Database = {
           {
             foreignKeyName: "events_organiser_id_fkey";
             columns: ["organiser_id"];
+            isOneToOne: false;
+            referencedRelation: "users";
+            referencedColumns: ["user_id"];
+          },
+        ];
+      };
+      notifications: {
+        Row: {
+          body: string;
+          created_at: string;
+          event_id: string;
+          notification_id: string;
+          read_at: string | null;
+          remind_for: string | null;
+          title: string;
+          type: Database["public"]["Enums"]["notification_type"];
+          user_id: string;
+        };
+        // Only the database writes notices; people can just mark their own as read.
+        Insert: never;
+        Update: { read_at?: string | null };
+        Relationships: [
+          {
+            foreignKeyName: "notifications_event_id_fkey";
+            columns: ["event_id"];
+            isOneToOne: false;
+            referencedRelation: "events";
+            referencedColumns: ["event_id"];
+          },
+          {
+            foreignKeyName: "notifications_user_id_fkey";
+            columns: ["user_id"];
             isOneToOne: false;
             referencedRelation: "users";
             referencedColumns: ["user_id"];
@@ -385,6 +420,33 @@ export type Database = {
       };
       seats_left: { Args: { p_event_id: string }; Returns: number };
       cancel_registration: { Args: { p_event_id: string }; Returns: number };
+      release_certificates: { Args: { p_event_id: string }; Returns: number };
+      my_certificate: {
+        Args: { p_event_id: string };
+        Returns: {
+          certificate_no: string;
+          full_name: string;
+          matric_no: string | null;
+          event_title: string;
+          venue: string | null;
+          start_at: string;
+          organiser_name: string;
+          issued_at: string;
+        }[];
+      };
+      search_events: {
+        Args: { p_query?: string; p_mode?: Database["public"]["Enums"]["event_mode"] };
+        Returns: {
+          event_id: string;
+          title: string;
+          venue: string | null;
+          start_at: string;
+          mode: Database["public"]["Enums"]["event_mode"];
+          poster_url: string | null;
+          capacity: number;
+          seats_left: number;
+        }[];
+      };
       submit_application: {
         Args: { p_event_id: string; p_resume_path: string; p_resume_text: string; p_cgpa: number | null };
         Returns: Database["public"]["Enums"]["screening_outcome"];
@@ -450,6 +512,16 @@ export type Database = {
       criterion_type: "skill" | "cgpa" | "programme" | "year";
       event_mode: "open" | "application";
       event_status: "draft" | "published" | "closed";
+      notification_type:
+        | "registered"
+        | "waitlisted"
+        | "promoted"
+        | "applied"
+        | "accepted"
+        | "rejected"
+        | "cancelled"
+        | "reminder"
+        | "certificate";
       organiser_status: "none" | "pending" | "approved" | "rejected";
       registration_status:
         | "registered"
