@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { PROGRAMMES } from "@/lib/programmes";
+import { MAX_PHOTO_BYTES, PHOTO_TOO_BIG } from "@/lib/uploads";
 
 export type ProfileState = { error?: string; message?: string } | undefined;
 
@@ -34,7 +35,7 @@ export async function saveProfile(_prev: ProfileState, formData: FormData): Prom
   if (photo instanceof File && photo.size > 0) {
     const ext = PHOTO_TYPES[photo.type];
     if (!ext) return { error: "Photo must be a JPG, PNG or WebP image." };
-    if (photo.size > 2 * 1024 * 1024) return { error: "Photo must be 2 MB or smaller." };
+    if (photo.size > MAX_PHOTO_BYTES) return { error: PHOTO_TOO_BIG };
     photoPath = `${user.id}/avatar-${Date.now()}.${ext}`;
     const { error: uploadError } = await supabase.storage.from("profile-photos").upload(photoPath, photo, { contentType: photo.type });
     if (uploadError) return { error: "Could not upload the photo. Try again." };

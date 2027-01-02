@@ -36,7 +36,8 @@ export async function GET(_request: Request, ctx: { params: Promise<{ id: string
     );
   }
 
-  return new Response(lines.join("\r\n") + "\r\n", {
+  // The leading byte order mark tells Excel the file is UTF-8; without it, names such as 陈美玲 are garbled.
+  return new Response("\uFEFF" + lines.join("\r\n") + "\r\n", {
     headers: {
       "Content-Type": "text/csv; charset=utf-8",
       "Content-Disposition": `attachment; filename="attendance-${id.slice(0, 8)}.csv"`,

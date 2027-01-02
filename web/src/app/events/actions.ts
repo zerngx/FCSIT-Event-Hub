@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import type { Enums } from "@/lib/database.types";
+import { MAX_RESUME_BYTES, RESUME_TOO_BIG } from "@/lib/uploads";
 
 export type RegisterState =
   | { error: string; status?: undefined }
@@ -63,8 +64,6 @@ export async function cancelRegistration(eventId: string): Promise<CancelState> 
 
 export type ApplyState = { error: string } | { submitted: true } | undefined;
 
-const MAX_RESUME_BYTES = 4 * 1024 * 1024;
-
 // Reads the words out of the PDF so the database can match them against the event's criteria.
 // Scanned resumes have no text layer; they come back empty and are marked "needs review".
 async function extractResumeText(file: File): Promise<string> {
@@ -88,7 +87,7 @@ export async function applyToEvent(eventId: string, _prev: ApplyState, formData:
   const resume = formData.get("resume");
   if (!(resume instanceof File) || resume.size === 0) return { error: "Attach your resume as a PDF." };
   if (resume.type !== "application/pdf") return { error: "The resume must be a PDF file." };
-  if (resume.size > MAX_RESUME_BYTES) return { error: "The resume must be 4 MB or smaller." };
+  if (resume.size > MAX_RESUME_BYTES) return { error: RESUME_TOO_BIG };
 
   const cgpaText = String(formData.get("cgpa") ?? "").trim();
   const cgpa = cgpaText ? Number(cgpaText) : null;

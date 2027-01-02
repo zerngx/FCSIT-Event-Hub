@@ -1,7 +1,8 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { btnForest, input, label } from "@/lib/ui";
+import { isFileOver, MAX_RESUME_BYTES, RESUME_TOO_BIG } from "@/lib/uploads";
 import type { ApplyState } from "../actions";
 
 export function ApplyForm({
@@ -12,9 +13,19 @@ export function ApplyForm({
   criteria: string[];
 }) {
   const [state, formAction, pending] = useActionState(action, undefined);
+  const [tooBig, setTooBig] = useState(false);
+  const error = tooBig ? RESUME_TOO_BIG : state && "error" in state ? state.error : undefined;
 
   return (
-    <form action={formAction} className="w-full max-w-sm space-y-4 text-left">
+    <form
+      action={formAction}
+      onSubmit={(e) => {
+        const over = isFileOver(e.currentTarget, "resume", MAX_RESUME_BYTES);
+        setTooBig(over);
+        if (over) e.preventDefault();
+      }}
+      className="w-full max-w-sm space-y-4 text-left"
+    >
       {criteria.length > 0 && (
         <div className="rounded-2xl bg-cream p-4">
           <p className={label}>The organiser is looking for</p>
@@ -36,9 +47,9 @@ export function ApplyForm({
       <p className="text-xs text-muted">
         Your programme and year come from your profile. Only this event&apos;s organiser can open your resume.
       </p>
-      {state && "error" in state && (
+      {error && (
         <p role="alert" className="rounded-2xl bg-cherry/10 px-4 py-2 text-sm font-semibold text-cherry">
-          {state.error}
+          {error}
         </p>
       )}
       <button type="submit" disabled={pending} className={`${btnForest} w-full py-3`}>
